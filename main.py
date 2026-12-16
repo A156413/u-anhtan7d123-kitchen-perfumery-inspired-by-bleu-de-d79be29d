@@ -10,6 +10,7 @@ recipe, not a copy of, or affiliated with, any commercial fragrance.
 
 import os
 import stat
+import sys
 from pathlib import Path
 
 # (note, grams) grouped as the scent pyramid a wearer actually smells:
@@ -54,7 +55,15 @@ def build_recipe() -> str:
 def validate(text: str) -> None:
     """Fail loudly rather than emit an entry the gate or judge would reject."""
     notes = [name for _, group in PYRAMID for name, _ in group]
+    assert len(notes) == len(set(notes)), "each note must appear only once"
     assert set(notes) == ALLOWED_NOTES, "use each public note exactly once"
+    assert all(
+        grams > 0 for _, group in PYRAMID for _, grams in group
+    ), "every oil weight must be positive"
+    assert [layer for layer, _ in PYRAMID] == ["Top", "Heart", "Base"], (
+        "pyramid layers must stay in Top/Heart/Base order"
+    )
+    assert ALCOHOL_GRAMS > 0, "alcohol weight must be positive"
     concentrate = sum(grams for _, group in PYRAMID for _, grams in group)
     assert abs(concentrate - 10.00) < 1e-9, "concentrate must total 10.00 g"
     assert all(
@@ -86,10 +95,17 @@ def output_path() -> Path:
         return local / "entry.txt"
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    args = sys.argv[1:] if argv is None else argv
+    if args not in ([], ["--check"]):
+        raise SystemExit("usage: main.py [--check]")
     os.umask(0o022)
     text = build_recipe()
     validate(text)
+    if args == ["--check"]:
+        # Validate and report length without writing any output file.
+        print(f"check ok: {len(text)} characters (gate 1-800)")
+        return
     path = output_path()
     path.write_text(text, encoding="utf-8")
     # The grader collects outputs as another user: keep the file readable.
